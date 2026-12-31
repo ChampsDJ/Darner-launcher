@@ -1,0 +1,68 @@
+# Builds the launcher's ZIP, then takes that same ZIP to a second Windows machine without Git, Rust or the C++ tools, and goes all the way:
+# first start, settings, saves, mods, PLAY (with a stand-in for the game), getting the tools and the source, and building Darner.
+name: Proof
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build the ZIP
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Unit tests
+        run: cargo test --release --locked
+        working-directory: src-tauri
+      - name: Build
+        shell: powershell
+        run: .\tools\build.ps1 -Target "$env:RUNNER_TEMP\target"
+      - name: Pack
+        shell: powershell
+        run: |
+          .\tools\pack.ps1 -Exe "$env:RUNNER_TEMP\target\release\darner-launcher.exe" -Out dist
+          rustc -O tests\proof\stub.rs -o dist\stub.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: launcher
+          path: dist
+  proof:
+    name: Prove it on a clean machine
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: launcher
+          path: ${{ runner.temp }}\launcher
+      - name: Take Git, Rust and the C++ tools away
+        run: .\tests\proof\strip.ps1
+      - name: Extract the ZIP
+        run: |
+          $drive = (Get-PSDrive C, D -ErrorAction SilentlyContinue | Sort-Object Free -Descending)[0].Name
+          $kit = "${drive}:\Games & More (1)\Darner-play"
+          Expand-Archive (Get-Item "$env:RUNNER_TEMP\launcher\*.zip").FullName $kit
+          Get-FileHash "$env:RUNNER_TEMP\launcher\*.zip", "$kit\darner-launcher.exe" | Format-List Path, Hash
+          "KIT=$kit" | Add-Content $env:GITHUB_ENV
+      - name: The launcher itself
+        run: node tests\proof\proof.mjs $env:KIT "$env:RUNNER_TEMP\launcher\stub.exe" pictures use
+      - name: From nothing to a built Darner
+        run: node tests\proof\proof.mjs $env:KIT "$env:RUNNER_TEMP\launcher\stub.exe" pictures build
+      - name: Keep the pictures and the log
+        if: always()
+        run: Copy-Item "$env:KIT\logs\update-darner.log" pictures -ErrorAction SilentlyContinue; exit 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: proof
+          path: pictures

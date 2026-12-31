@@ -16,7 +16,7 @@ You need 64-bit Windows and Microsoft's WebView2, which comes with Windows 11.
 
 1. Make a new folder, such as `D:\Games\Darner-play`. Don't use the game's own folder.
 2. Download the launcher's ZIP from the [latest release](https://github.com/ChampsDJ/Darner-launcher/releases/latest) and extract it there.
-3. Download `darner.exe` from [Darner's releases](https://git.gtahub.st/TrustNo1/Darner/releases) and put it next to `darner-launcher.exe`.
+3. Download `darner.exe` from [Darner's releases](https://git.gtahub.st/TrustNo1/Darner/releases) and put it next to `darner-launcher.exe`. The launcher can also [build it for you](#building-darner-from-source).
 4. Start `darner-launcher.exe`, click **Choose Game Folder**, and pick the folder that holds `game_scarlett_master.exe`. You only do this once.
 5. If you have an NVIDIA RTX card, open **System** and click **Get DLSS**.
 6. Press **PLAY**. The first start takes a while because Darner has to prepare its shaders.
@@ -124,6 +124,7 @@ The result is `src-tauri\target\release\darner-launcher.exe`, without any paths 
 | `kit` | The scripts that start Darner |
 | `tools` | The build and update scripts |
 | `catalog-gen` | Makes `catalog.json` from Darner's source code |
+| `tests` | The start-to-finish test that runs on a clean Windows PC at GitHub before a release |
 
 ## Credits
 
