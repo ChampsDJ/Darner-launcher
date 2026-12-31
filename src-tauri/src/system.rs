@@ -189,6 +189,32 @@ fn command_line(process: windows::Win32::Foundation::HANDLE) -> Option<String> {
     }
 }
 
+/// Ends the WebView2 programs that work in this launcher's own folder, and no others.
+pub fn end_webview(folder: &Path) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::*;
+    use windows::Win32::System::Threading::*;
+    let folder = folder.to_string_lossy().to_lowercase();
+    // SAFETY: a snapshot walked with sizes set, every handle closed.
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return };
+        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut ok = Process32FirstW(snap, &mut e).is_ok();
+        while ok {
+            if String::from_utf16_lossy(&e.szExeFile).trim_end_matches('\0').eq_ignore_ascii_case("msedgewebview2.exe")
+                && let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, false, e.th32ProcessID)
+            {
+                if command_line(h).is_some_and(|l| l.to_lowercase().contains(&folder)) {
+                    let _ = TerminateProcess(h, 1);
+                }
+                let _ = CloseHandle(h);
+            }
+            ok = Process32NextW(snap, &mut e).is_ok();
+        }
+        let _ = CloseHandle(snap);
+    }
+}
+
 /// Whether the game of this kit runs: `darner.exe` beside the launcher, or the game's own `native\darner.exe`.
 pub fn game_running(kit: &Path) -> bool {
     use windows::Win32::Foundation::CloseHandle;

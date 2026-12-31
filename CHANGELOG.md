@@ -2,8 +2,13 @@
 
 ## 1.0.0
 
-The first public version.
+The first public version. Based on the VODKA launcher, and made for Darner.
 
+- The launcher's own name and version are at the top left. **Settings > Launcher > About** links to this project on GitHub.
+- Each theme has a scene and colors of its own: a sunset over the bay, a neon street at night, and a day at the beach.
+- **System > Check for Updates** also checks for what building from source needs (Git, Rust, the C++ build tools, free space and Darner's source), with a button to get whatever is missing.
+- If WebView2 gets stuck while the launcher starts, the launcher clears it and starts again by itself.
+- Building from source works in a folder with `&` in its name.
 - **DLSS Unlocked on GitHub** opens the project the DLSS 5 file is downloaded from. It is on the DLSS 5 page, and in the question before the
   download.
 - Windows' own programs are started by their full path, so a file with the same name in the play folder can't take their place. Names of backups,

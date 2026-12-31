@@ -5,6 +5,7 @@
 mod files;
 mod saves;
 mod system;
+mod tools;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -20,6 +21,8 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const TITLE: &str = "7952987A";
 const LATEST_RELEASE_API: &str = "https://git.gtahub.st/api/v1/repos/TrustNo1/Darner/releases/latest";
 const GAME_EXE: &str = "game_scarlett_master.exe";
+/// This launcher's own page.
+const LAUNCHER_PAGE: &str = "https://github.com/ChampsDJ/Darner-launcher";
 const RELEASE_PAGE: &str = "https://git.gtahub.st/TrustNo1/Darner/releases/latest";
 /// DLSS 5's library as Darner takes it: its size and SHA-256 (native/crates/darner-pc/src/render/neural_direct.rs).
 /// The project it is downloaded from, for people to look at.
@@ -170,10 +173,13 @@ fn save_config(v: &Value) -> Result<(), String> {
     files::save_atomic(&kit().join("launcher-config.json"), &serde_json::to_string_pretty(v).map_err(|e| e.to_string())?)
 }
 
+/// What the source's folder beside the kit may be called.
+pub(crate) const SOURCE_NAMES: [&str; 2] = ["Darner", "Darner-source"];
+
 /// Darner's source: "repo" of launcher-config.json, else a `Darner` folder beside the kit (D:\Games\Darner beside D:\Games\Darner-play).
 fn repo() -> Option<PathBuf> {
     let named = config().get("repo").and_then(Value::as_str).map(PathBuf::from);
-    let beside = kit().parent().map(|p| p.join("Darner"));
+    let beside = kit().parent().map(|p| SOURCE_NAMES.map(|n| p.join(n))).into_iter().flatten();
     named.into_iter().chain(beside).find(|p| p.join(".git").exists() && p.join("launcher").join("tools").join("update-darner.ps1").is_file())
 }
 
@@ -220,6 +226,16 @@ fn in_console(line: &str, env: &[(String, String)]) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("cmd.exe: {e}"))
+}
+
+/// A program with Windows asking for the administrator's word first.
+fn run_as_admin(exe: &Path, args: &str) -> Result<(), String> {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, w};
+    // SAFETY: plain strings that outlive the call.
+    let r = unsafe { ShellExecuteW(None, w!("runas"), &HSTRING::from(exe.as_os_str()), &HSTRING::from(args), None, SW_SHOWNORMAL) };
+    if r.0 as usize > 32 { Ok(()) } else { Err("Windows did not start the installer.".into()) }
 }
 
 /// Held while saves, mods or darner.exe are being moved about, so a second click waits for the first.
@@ -577,6 +593,11 @@ fn open_release_page() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_launcher_page() -> Result<(), String> {
+    Command::new(windows_dir().join("explorer.exe")).arg(LAUNCHER_PAGE).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn open_dlss5_project() -> Result<(), String> {
     Command::new(windows_dir().join("explorer.exe")).arg(DLSS5_PROJECT).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
@@ -737,10 +758,14 @@ fn start_update(tag: Option<String>, force: Option<bool>) -> Result<(), String> 
     if update_running() {
         return Err("An update is being built already.".into());
     }
-    let repo = repo().ok_or("Building an update needs Darner's source, with the launcher in it, in a folder named Darner beside this one. The launcher's README says how to set that up.")?;
+    let repo = repo().ok_or("Building an update needs Darner's source, with the launcher in it, in a folder named Darner beside this one. System can get it for you: Check for Updates, then Build Tools.")?;
     let script = repo.join("launcher").join("tools").join("update-darner.ps1");
     if !script.is_file() {
         return Err(format!("{} is missing.", script.display()));
+    }
+    let missing = tools::missing();
+    if !missing.is_empty() {
+        return Err(format!("The build needs something first: {}. System says how to get it.", missing.join(", ")));
     }
     let mut args: Vec<String> =
         ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"].iter().map(|s| s.to_string()).chain([script.to_string_lossy().into_owned(), "-Kit".into(), kit().to_string_lossy().into_owned()]).collect();
@@ -761,6 +786,7 @@ fn start_update(tag: Option<String>, force: Option<bool>) -> Result<(), String> 
     let child = Command::new(system32("WindowsPowerShell\\v1.0\\powershell.exe"))
         .args(&args)
         .current_dir(kit())
+        .env("PATH", tools::path_with_tools())
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
         .map_err(|e| format!("powershell.exe: {e}"))?;
@@ -916,16 +942,45 @@ fn say(text: &str) {
 /// Set once the window is up.
 static OPENED: AtomicBool = AtomicBool::new(false);
 
+/// How often a launcher without a window starts itself again before it says so.
+const AGAIN: u32 = 2;
+const AGAIN_ARG: &str = "--again=";
+
+/// Which start this is: 0 for the player's own.
+fn starts_so_far(args: impl Iterator<Item = String>) -> u32 {
+    args.filter_map(|a| a.strip_prefix(AGAIN_ARG)?.parse().ok()).next().unwrap_or(0)
+}
+
 /// WebView2 can, rarely, hang while it starts. This launcher would then stay without a window and still count as the open one, so that
-/// starting it again did nothing either.
-fn not_without_a_window() {
-    std::thread::sleep(Duration::from_secs(30));
-    if !OPENED.load(Ordering::Relaxed) {
-        say("The launcher's window did not open: Microsoft's WebView2 did not start.\n\nClick OK, then start the launcher again. If it never opens, install Microsoft's WebView2 Runtime.");
-        // (It may have opened while the message was read.)
-        if !OPENED.load(Ordering::Relaxed) {
-            std::process::exit(1);
+/// starting it again did nothing either. It clears what hangs away and starts itself again instead.
+fn not_without_a_window(webview: PathBuf, so_far: u32) {
+    let last = so_far >= AGAIN;
+    std::thread::sleep(Duration::from_secs(if last { 30 } else { 15 }));
+    if OPENED.load(Ordering::Relaxed) {
+        return;
+    }
+    if !last && let Ok(exe) = std::env::current_exe() {
+        system::end_webview(&webview);
+        // (Without options for the browser from elsewhere: one of them may be what stops it.)
+        let next = Command::new(exe).arg(format!("{AGAIN_ARG}{}", so_far + 1)).env_remove("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").spawn();
+        if next.is_ok() {
+            std::process::exit(0);
         }
+    }
+    say("The launcher's window did not open: Microsoft's WebView2 did not start.\n\nClick OK, then start the launcher again. If it never opens, install Microsoft's WebView2 Runtime.");
+    // (It may have opened while the message was read.)
+    if !OPENED.load(Ordering::Relaxed) {
+        std::process::exit(1);
+    }
+}
+
+/// A launcher that was closed a moment ago leaves its WebView2 busy with the folder for a little while, and one started into that can hang. The
+/// lock file is there for as long as the folder is in use.
+fn until_let_go(webview: &Path, longest: Duration) {
+    let lock = webview.join("EBWebView").join("lockfile");
+    let since = Instant::now();
+    while lock.exists() && since.elapsed() < longest {
+        std::thread::sleep(Duration::from_millis(50));
     }
 }
 
@@ -944,7 +999,7 @@ fn open_already(kit: &Path, own: &Path) -> bool {
         }
         // (Another play folder's launcher has a window of the same name.)
         let mut last = None;
-        while let Ok(w) = FindWindowExW(None, last, w!("Tauri Window"), w!("Darner")) {
+        while let Ok(w) = FindWindowExW(None, last, w!("Tauri Window"), w!("Darner Launcher")) {
             let mut id = 0;
             GetWindowThreadProcessId(w, Some(&mut id));
             if system::program_of(id).is_some_and(|p| p.parent().is_some_and(|d| d.as_os_str().eq_ignore_ascii_case(own.as_os_str()))) {
@@ -965,6 +1020,11 @@ fn main() {
     std::panic::set_hook(Box::new(|why| say(&format!("The launcher had to stop.\n\n{why}\n\nIf it never opens, install Microsoft's WebView2 Runtime and try again."))));
     let exe = std::env::current_exe().expect("own path");
     let kit = std::env::var_os("DARNER_LAUNCHER_KIT").map(PathBuf::from).unwrap_or_else(|| exe.parent().expect("own folder").to_owned());
+    let so_far = starts_so_far(std::env::args().skip(1));
+    if so_far > 0 {
+        // (The one that started this is on its way out, and counts as the open one until then.)
+        std::thread::sleep(Duration::from_secs(1));
+    }
     if open_already(&kit, exe.parent().expect("own folder")) {
         return;
     }
@@ -976,11 +1036,13 @@ fn main() {
     }
     let webview = kit.join("localappdata").join("darner-launcher");
     let _ = PATHS.set(Paths { kit });
-    std::thread::spawn(not_without_a_window);
+    until_let_go(&webview, Duration::from_secs(5));
+    let folder = webview.clone();
+    std::thread::spawn(move || not_without_a_window(folder, so_far));
     tauri::Builder::default()
         .setup(move |app| {
             let w = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
-                .title("Darner")
+                .title("Darner Launcher")
                 .inner_size(1096.0, 693.0)
                 .min_inner_size(960.0, 600.0)
                 .decorations(false)
@@ -1009,6 +1071,7 @@ fn main() {
             stop_dlss5,
             open_release_page,
             open_dlss5_project,
+            open_launcher_page,
             set_heap,
             clear_cache,
             add_player,
@@ -1018,6 +1081,9 @@ fn main() {
             import_saves,
             toggle_mod,
             check_update,
+            tools::build_tools,
+            tools::get_tool,
+            tools::get_source,
             start_update,
             update_log,
             rollback,
@@ -1041,6 +1107,34 @@ mod tests {
             assert!(!is_tag(bad), "{bad:?}");
         }
         assert!(is_tag("v2026.12.30.01"));
+    }
+
+    #[test]
+    fn starts_are_counted() {
+        let n = |a: &[&str]| starts_so_far(a.iter().map(|s| s.to_string()));
+        assert_eq!([n(&[]), n(&["x", "--again=1"]), n(&["--again=2"]), n(&["--again="]), n(&["--again=-1"])], [0, 1, 2, 0, 0]);
+    }
+
+    #[test]
+    fn a_busy_webview_folder_is_waited_for() {
+        let dir = std::env::temp_dir().join(format!("darner-launcher-lock-{}", std::process::id()));
+        let lock = dir.join("EBWebView").join("lockfile");
+        std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
+        let took = |longest| {
+            let t = Instant::now();
+            until_let_go(&dir, Duration::from_millis(longest));
+            t.elapsed().as_millis()
+        };
+        assert!(took(5000) < 200);
+        std::fs::write(&lock, "").unwrap();
+        assert!((300..2000).contains(&took(300)));
+        let l = lock.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            std::fs::remove_file(l).unwrap();
+        });
+        assert!((300..3000).contains(&took(5000)));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

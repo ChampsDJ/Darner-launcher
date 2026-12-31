@@ -770,8 +770,10 @@ const openPath = (path) => invoke('open', { path }).catch((e) => toast(String(e)
 // ---- the look --------------------------------------------------------------------------------------------------------------------------------
 
 const LOOKS = [['sunset', 'Sunset Strip'], ['midnight', 'Midnight Neon'], ['poster', 'Poster']];
+let drawn = null; // whose scene is up
 function setLook(id) {
   const look = LOOKS.some((l) => l[0] === id) ? id : 'sunset';
+  if (drawn !== look) { drawScene($('scene'), look); drawn = look; }
   document.body.dataset.look = look;
   try { localStorage.setItem('look', look); } catch { /* only spares a flash of the usual look at the start */ }
   document.querySelectorAll('.look').forEach((b) => { b.classList.toggle('on', b.dataset.look === look); b.setAttribute('aria-checked', b.dataset.look === look); });
@@ -787,6 +789,12 @@ function motion() {
   const on = nav === 'home' && !document.hidden && !(S && S.running) && !(S && S.config && S.config.motion === false);
   document.body.classList.toggle('still', !on);
 }
+// The launcher's own version, as short as it goes: 1.0.0 is v1, 1.2.0 is v1.2.
+let ownVersion = '';
+async function showVersion() {
+  ownVersion = 'v' + (await window.__TAURI__.app.getVersion()).replace(/(\.0)+$/, '');
+  $('own-version').textContent = ownVersion;
+}
 function appearance() {
   const now = document.body.dataset.look;
   const onOff = (key, label) => {
@@ -800,7 +808,10 @@ function appearance() {
     el('div', { class: 'row tall', ...help('Theme', 'How this launcher looks. It changes nothing in the game.') }, el('div', { class: 'name' }, 'Theme'),
       el('div', { class: 'looks', role: 'radiogroup', 'aria-label': 'Theme' }, LOOKS.map(([id, label]) => el('button', { class: 'look' + (id === now ? ' on' : ''), 'data-look': id, role: 'radio', 'aria-checked': id === now ? 'true' : 'false', onclick: () => { setLook(id); keep('theme', id); } }, el('i', {}), el('span', {}, label))))),
     el('div', { class: 'row', ...help('Moving Background', 'The palms sway and the city shifts with the mouse on Home. It always rests while the game runs.') }, el('div', { class: 'name' }, 'Moving Background'), onOff('motion', 'Moving Background')),
-    el('div', { class: 'row', ...help('Minimize While Playing', 'The launcher minimizes when the game starts and comes back when you quit, or when the game stops by itself.') }, el('div', { class: 'name' }, 'Minimize While Playing'), onOff('minimize', 'Minimize While Playing'))];
+    el('div', { class: 'row', ...help('Minimize While Playing', 'The launcher minimizes when the game starts and comes back when you quit, or when the game stops by itself.') }, el('div', { class: 'name' }, 'Minimize While Playing'), onOff('minimize', 'Minimize While Playing')),
+    el('div', { class: 'group' }, 'About'),
+    el('div', { class: 'row', ...help('Made by ChampsDJ', `Darner Launcher ${ownVersion}. Its source code, new versions and what changed are on GitHub.`) }, el('div', { class: 'name' }, 'Made by ChampsDJ'),
+      el('button', { class: 'btn', id: 'launcher-page', onclick: () => invoke('open_launcher_page').catch((e) => toast(String(e), true)) }, 'Darner Launcher on GitHub'))];
 }
 
 // ---- pages -------------------------------------------------------------------------------------------------------------------------------------
@@ -1105,6 +1116,9 @@ async function toggleMod(m) {
 // ---- SYSTEM ------------------------------------------------------------------------------------------------------------------------------------
 
 let update = null;   // check_update's answer
+let build = null;    // build_tools' answer: what building from source needs, asked together with it
+let fetching = false; // the source is on its way
+const canBuild = () => !!build && !!build.git && !!build.rust && build.vc && build.sdk && build.roomOk && !!build.source;
 // (Against what is installed now: an update may have been put in place since the question was asked. Release names sort by their date.)
 const isNewer = () => !!update && (!(S.version && S.version.tag) || S.version.tag < update.latest);
 // The newest release's notes over the page.
@@ -1134,12 +1148,65 @@ function checks() {
   return out;
 }
 
+// What building from source needs, each with a button to get it.
+function buildNeeds() {
+  const b = build, cpp = b.vc && b.sdk;
+  const get = (what, label) => el('button', { class: 'btn', 'data-get': what, onclick: () => getTool(what) }, label);
+  const room = b.roomMb == null ? 'The free space could not be read.' : `${gb(b.roomMb * 1048576)} free. A build needs about ${Math.round(b.needMb / 1000)} GB.`;
+  return [
+    [b.git, 'Git', b.git || 'Gets the source code of each release.', get('git', 'Get Git')],
+    [b.rust, 'Rust', b.rust || 'Builds Darner and this launcher.', get('rust', 'Get Rust')],
+    [cpp, 'C++ Build Tools', cpp ? 'Visual Studio\'s C++ tools and the Windows SDK are there.' : b.vc ? 'The Windows SDK is missing.' : b.sdk ? 'Visual Studio\'s C++ tools are missing.' : 'Visual Studio\'s C++ tools and the Windows SDK are missing.', get('cpp', 'Get Build Tools')],
+    [b.roomOk, 'Free Space', room, null],
+    [b.source, 'Darner\'s Source', b.source || (!b.sourceTo ? 'There is no free place for it beside this folder.' : !b.git ? 'Not here yet. Get Git first.' : 'Not here yet.'),
+      el('button', { class: 'btn', id: 'get-source', disabled: fetching || !b.git || !b.sourceTo, onclick: getSource }, fetching ? 'Getting It…' : 'Get Source')],
+  ];
+}
+const TOOLS = {
+  git: ['Get Git?', 'Git for Windows is installed from its makers', 'about 70 MB'],
+  rust: ['Get Rust?', 'Rust is installed with rustup, from the Rust project', 'about 1 GB'],
+  cpp: ['Get the C++ Build Tools?', 'Microsoft\'s Visual Studio Build Tools are installed with the C++ tools and the Windows SDK', 'several GB'],
+};
+async function getTool(what) {
+  const [title, about, size] = TOOLS[what];
+  const how = build.winget ? 'Windows\' package manager (winget) does it in a console window. It may ask you to accept its terms, and Windows may ask for permission.' : 'Its download page opens in your browser.';
+  if (!(await confirmBox(title, `${about} (${size}).\n\n${how}\n\nCome back here when it has finished.`, 'Get It'))) return;
+  try {
+    const by = await invoke('get_tool', { what });
+    toast(by === 'page' ? 'Its page is opening in your browser.' : by === 'installer' ? 'Visual Studio\'s installer is opening. Press Modify there.' : 'Installing in a console window. Come back here when it has finished.');
+  } catch (e) { toast(String(e), true); }
+}
+async function getSource() {
+  if (fetching) return;
+  if (!(await confirmBox('Get Darner\'s Source?', `${build.sourceThere ? 'This launcher\'s source is fetched from GitHub and put into the Darner source you have' : 'Darner\'s source is fetched from git.gtahub.st, and this launcher\'s from GitHub into it'} (about 100 MB):\n\n${build.sourceTo}`, 'Get It'))) return;
+  fetching = true; render();
+  try { toast(await invoke('get_source')); } catch (e) { toast(String(e), true); }
+  fetching = false;
+  await readTools();
+  await refresh();
+}
+// (Asked again when the window is come back to: a tool may have been installed meanwhile.)
+async function readTools() {
+  const b = await invoke('build_tools').catch(() => null);
+  if (!b || JSON.stringify(b) === JSON.stringify(build)) return false;
+  build = b;
+  return true;
+}
+
+function toolsList(col) {
+  col.append(el('div', { class: 'group' }, 'Build Tools', el('small', {}, 'Only needed to build Darner from source')));
+  const need = el('div', { class: 'card', id: 'build-tools' });
+  for (const [ok, name, text, btn] of buildNeeds()) need.append(el('div', { class: 'check' }, el('div', { class: 'st ' + (ok ? 'ok' : 'warn') }, ok ? '✓' : '!'), el('div', { class: 'txt' }, el('b', {}, name), el('span', {}, text)), ok ? null : btn));
+  col.append(need);
+}
+
 function systemPage(main) {
   const col = el('div', { class: 'col' });
   const side = el('div', { class: 'side' });
   main.append(col, side);
   col.append(el('h1', {}, 'System'));
   if (S.updateRunning || showLog) col.append(updatePanel());
+  if (build && !canBuild()) toolsList(col); // (what is missing comes first)
   col.append(el('div', { class: 'group' }, 'Health'));
   const card = el('div', { class: 'card' });
   for (const [st, name, text, btn] of checks()) {
@@ -1147,6 +1214,7 @@ function systemPage(main) {
       el('div', { class: 'txt' }, el('b', {}, name), el('span', {}, text)), btn ? (btn[2] ? dl5Button('') : el('button', { class: 'btn', onclick: btn[1] }, btn[0])) : null));
   }
   col.append(card);
+  if (canBuild()) toolsList(col);
   col.append(el('div', { class: 'group' }, 'Folders'));
   const f = el('div', { class: 'card' });
   const folder = (name, path, extra) => el('div', { class: 'check' }, el('div', { class: 'txt' }, el('b', {}, name), el('span', { class: 'path' }, path)),
@@ -1168,12 +1236,12 @@ function systemPage(main) {
   if (updateErr) up.append(el('p', { class: 'bad', style: 'margin-top:8px' }, updateErr));
   if (update) {
     up.append(el('div', { class: 'kv' }, el('span', {}, 'Newest Official'), el('b', { class: isNewer() ? 'warn' : 'ok' }, update.latest + (isNewer() ? ' (newer)' : S.version.tag === update.latest ? ' (installed)' : ' (older than yours)'))));
-    if (isNewer() && !S.repo) up.append(el('p', { style: 'margin-top:8px' }, 'Darner\'s source is not on this PC, so the launcher can\'t build it. Download darner.exe instead and put it beside the launcher.'), el('button', { class: 'btn acc', id: 'get-darner', onclick: getDarner }, 'Get darner.exe'));
+    if (isNewer() && !canBuild()) up.append(el('p', { style: 'margin-top:8px' }, 'Download darner.exe and put it beside the launcher. Or build it from source: Build Tools on this page shows what that still needs.'), el('button', { class: 'btn acc', id: 'get-darner', onclick: getDarner }, 'Get darner.exe'));
     else if (isNewer()) up.append(el('button', { class: 'btn acc', disabled: S.updateRunning || S.running, onclick: () => startUpdate(false) }, 'Build and Install ' + update.latest));
   }
   up.append(el('button', { class: 'btn', onclick: checkUpdate }, 'Check for Updates'));
   up.append(el('button', { class: 'btn', id: 'notes', onclick: showNotes }, 'Release Notes'));
-  if (S.repo && update && S.version.tag === update.latest) up.append(el('button', { class: 'btn', disabled: S.updateRunning || S.running, title: 'Builds the installed release again from source, the same way an update does', onclick: () => startUpdate(true) }, 'Build This Version Again'));
+  if (canBuild() && update && S.version.tag === update.latest) up.append(el('button', { class: 'btn', disabled: S.updateRunning || S.running, title: 'Builds the installed release again from source, the same way an update does', onclick: () => startUpdate(true) }, 'Build This Version Again'));
   if (!S.updateRunning && !showLog) up.append(el('button', { class: 'btn', onclick: async () => { showLog = true; await pollLog(); render(); } }, 'Last Update\'s Log'));
   if (versionsList.length) {
     up.append(el('div', { class: 'label', style: 'margin-top:14px' }, 'Earlier Versions Kept'));
@@ -1252,8 +1320,9 @@ async function checkUpdate() {
   updateErr = null;
   toast('Asking git.gtahub.st…');
   try {
-    update = await invoke('check_update');
-    toast(isNewer() ? `${update.latest} is out. System has the button to build it.` : `You have the newest Darner, ${S.version.tag}.`);
+    const tools = readTools();
+    try { update = await invoke('check_update'); } finally { await tools; }
+    toast(isNewer() ? `${update.latest} is out. System has the button to ${canBuild() ? 'build' : 'get'} it.` : `You have the newest Darner, ${S.version.tag}.`);
   } catch (e) { updateErr = String(e); toast(updateErr, true); }
   checking = false;
   render();
@@ -1380,9 +1449,10 @@ let pressed = false;
 async function lookAgain() {
   if (!S || pop || !$('modal').classList.contains('hidden')) return;
   if ($('heap-now')) readHeap();
+  const tools = build && nav === 'system' && await readTools();
   const at = writes;
   const s = await invoke('state').catch(() => null);
-  if (!s || at !== writes || JSON.stringify(s) === seen) return;
+  if (!s || at !== writes || (!tools && JSON.stringify(s) === seen)) return;
   if (pressed || pop || !$('modal').classList.contains('hidden')) return void setTimeout(lookAgain, 400);
   S = s;
   seen = JSON.stringify(s);
@@ -1493,8 +1563,9 @@ function keys(e) {
 }
 
 async function start() {
-  try { setLook(localStorage.getItem('look')); } catch { /* the usual look */ }
-  drawScene($('scene'));
+  let before = null;
+  try { before = localStorage.getItem('look'); } catch { /* */ }
+  setLook(before);
   fit();
   addEventListener('resize', fit);
   $('win-min').onclick = () => win.minimize();
@@ -1514,14 +1585,15 @@ async function start() {
   addEventListener('contextmenu', (e) => { if (!e.target.closest('input, pre')) e.preventDefault(); });
   addEventListener('keydown', (e) => { if (/^F([357]|1[12])$/.test(e.key) || (e.ctrlKey && /^[-+=0rpsugj]$/i.test(e.key))) e.preventDefault(); }, true);
   addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
-  const layers = [['.l1', 6], ['.l2', 10], ['.l3', 16], ['.l4', 30]].map(([s, by]) => [$('scene').querySelector(s), by]);
+  const layers = [['.l1', 6], ['.l2', 10], ['.l3', 16], ['.l4', 30]];
   $('window').addEventListener('mousemove', (e) => {
     if (document.body.classList.contains('still')) return;
     const x = e.clientX / innerWidth - .5;
-    for (const [g, by] of layers) g.style.transform = `translateX(${(-x * by).toFixed(1)}px)`;
+    for (const [l, by] of layers) $('scene').querySelector(l).style.transform = `translateX(${(-x * by).toFixed(1)}px)`;
   });
   CAT = await (await fetch('catalog.json')).json();
   buildIndex();
+  await showVersion();
   await refresh();
   if (!S) return;
   setLook(S.config && S.config.theme);

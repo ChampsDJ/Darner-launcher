@@ -1,4 +1,6 @@
-# Darner Launcher
+<h1 align="center"><img src="images/title.svg" alt="Darner Launcher" width="880"></h1>
+
+<p align="center"><b>Settings, Saves, Mods, and PLAY, All in One Place</b></p>
 
 A neon launcher for [Darner](https://git.gtahub.st/TrustNo1/Darner). Change your settings before you play, keep your saves backed up, switch mods on and off, and press PLAY.
 
@@ -74,17 +76,20 @@ This launcher has no connection to DLSS Unlocked, openNR, or NVIDIA.
 
 ## Building Darner from Source
 
-This part is optional. If you have Darner's source code, the launcher can build each new release for you. You need [Git](https://git-scm.com/downloads/win), [Rust](https://rustup.rs) with Visual Studio's C++ build tools, and several gigabytes of free space. An update takes about 10 to 20 minutes.
+This part is optional. The launcher can build each new Darner release from its source code, and it helps you get everything the build needs.
 
-Put the source next to your Darner folder, with this launcher inside it:
+Open **System** and click **Check for Updates**. The **Build Tools** list shows what's ready and what's missing, with a button to get each one:
 
-```powershell
-cd D:\Games
-git clone https://git.gtahub.st/TrustNo1/Darner.git
-git clone https://github.com/ChampsDJ/Darner-launcher.git Darner\launcher
-```
+| What | Where It Comes From |
+| --- | --- |
+| Git | [Git for Windows](https://git-scm.com/downloads/win) |
+| Rust | [rustup](https://rustup.rs) |
+| C++ Build Tools | [Microsoft's Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), with the Windows SDK |
+| Darner's Source | [Darner](https://git.gtahub.st/TrustNo1/Darner), with this launcher's source inside it |
 
-Restart the launcher, open **System**, and click **Check for Updates**, then **Build and Install**. You can watch the build as it runs. The script:
+You also need about 12 GB of free space for the first build. Nothing installs until you click a button and say yes. The tools install through winget, Windows' package manager. If you don't have winget, the button opens the download page instead.
+
+When everything is ready, click **Build and Install**. It takes about 10 to 20 minutes, and you can watch the build as it runs. The script:
 
 1. Gets the release's source code.
 2. Downloads the official `darner.exe` and checks it against the SHA-256 in the release notes. The build needs the prepared shader list from that file.
@@ -100,7 +105,7 @@ git -C D:\Games\Darner\launcher checkout -- src/catalog.json src-tauri/truekeys.
 git -C D:\Games\Darner\launcher pull
 ```
 
-If your source is somewhere else, set `"repo"` to its folder in `launcher-config.json`.
+The launcher puts the source in a folder named `Darner` next to your Darner folder. If your source is somewhere else, set `"repo"` to its folder in `launcher-config.json`.
 
 ## Building the Launcher
 
@@ -120,8 +125,15 @@ The result is `src-tauri\target\release\darner-launcher.exe`, without any paths 
 | `tools` | The build and update scripts |
 | `catalog-gen` | Makes `catalog.json` from Darner's source code |
 
+## Credits
+
+- **VODKA Launcher**, by skuza and the VODKA contributors: Darner Launcher is based on it.
+- **[Darner](https://git.gtahub.st/TrustNo1/Darner)**, by TrustNo1 and its contributors: This is what the launcher runs. The setting names, their descriptions, and the dragonfly icon come from Darner too.
+
+Thank you to everyone who worked on both. Neither project is responsible for this launcher.
+
 ## License
 
-[GPL-3.0-or-later](LICENSE), the same as Darner. The setting names, their descriptions, and the dragonfly icon come from Darner. The headline font is Archivo, under the [SIL Open Font License](src/archivo-OFL.txt).
+[GPL-3.0-or-later](LICENSE), the same as Darner and VODKA. The headline font is Archivo, under the [SIL Open Font License](src/archivo-OFL.txt).
 
 See the [changelog](CHANGELOG.md) for what's new in each version.

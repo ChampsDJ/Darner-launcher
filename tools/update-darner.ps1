@@ -44,13 +44,19 @@ function Status([string]$state, [string]$message, [string]$tag) {
     [IO.File]::WriteAllText((Join-Path $Kit 'update-status.json'), ($o | ConvertTo-Json))
 }
 function Sha256([string]$path) { (Get-FileHash -Algorithm SHA256 $path).Hash.ToLowerInvariant() }
-function Run([string]$what, [string]$dir, [string]$line) {
+function Run([string]$what, [string]$dir, [string]$line, [hashtable]$vars = @{}) {
+    # (The variables are set here, not in the line: cmd would cut a folder's name at an &. An empty one is taken away.)
+    $before = @{}
+    foreach ($k in $vars.Keys) { $before[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
     # (cmd's own redirection: PowerShell 5.1 would turn every line on stderr into an error.)
     Push-Location $dir
     try {
         cmd /c "$line 2>&1" | ForEach-Object { Write-Host $_; LogLine "$_" }
         if ($LASTEXITCODE -ne 0) { throw "$what failed (exit code $LASTEXITCODE). The whole log: $Log" }
-    } finally { Pop-Location }
+    } finally {
+        Pop-Location
+        foreach ($k in $before.Keys) { [Environment]::SetEnvironmentVariable($k, $before[$k]) }
+    }
 }
 function GameRunning {
     $mine = @((Join-Path $Kit 'darner.exe'), (Join-Path $Kit 'native\darner.exe')) | ForEach-Object { $_.ToLowerInvariant() }
@@ -137,7 +143,7 @@ try {
     Step 4 'Its prepared shader list'
     $tool = Join-Path $Repo 'launcher\tools\extract-list'
     $toolTarget = Join-Path $Repo 'target\tools'
-    Run 'building the list tool' $tool "set CARGO_TARGET_DIR=$toolTarget&& cargo build --release --locked"
+    Run 'building the list tool' $tool 'cargo build --release --locked' @{ CARGO_TARGET_DIR = $toolTarget }
     $list = Join-Path $off 'render.pipelines'
     $out = & (Join-Path $toolTarget 'release\extract-list.exe') $offExe $list 2>&1
     $out | ForEach-Object { Say "$_" }
@@ -174,11 +180,14 @@ try {
 
     Step 6 "Building the game's native program (several minutes)"
     $nativeTarget = Join-Path $Repo 'target\native'
-    Run 'building native' (Join-Path $Repo 'native') "set CARGO_TARGET_DIR=$nativeTarget&& cargo build --release --locked"
+    Run 'building native' (Join-Path $Repo 'native') 'cargo build --release --locked' @{ CARGO_TARGET_DIR = $nativeTarget }
 
     Step 7 'Building darner.exe'
     $nativeOut = Join-Path $nativeTarget 'release'
-    Run 'building darner' $Repo "set CARGO_TARGET_DIR=&& set DARNER_BUILD=&& set DARNER_COMMIT=$($commit.Substring(0, 12))&& set DARNER_NATIVE_DIR=$nativeOut&& set DARNER_D3D12_DIR=$d3d&& set DARNER_NATIVE_LIST=$list&& cargo build --release --locked -p darner"
+    Run 'building darner' $Repo 'cargo build --release --locked -p darner' @{
+        CARGO_TARGET_DIR = ''; DARNER_BUILD = ''; DARNER_COMMIT = $commit.Substring(0, 12)
+        DARNER_NATIVE_DIR = $nativeOut; DARNER_D3D12_DIR = $d3d; DARNER_NATIVE_LIST = $list
+    }
     $newExe = Join-Path $Repo 'target\release\darner.exe'
     $bytes = [IO.File]::ReadAllBytes($newExe)
     $text = [Text.Encoding]::GetEncoding(28591).GetString($bytes)
@@ -190,7 +199,7 @@ try {
     try {
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Repo 'launcher\catalog-gen\regen.ps1') 2>&1 | ForEach-Object { LogLine "$_" }
         if ($LASTEXITCODE -ne 0) { throw "exit code $LASTEXITCODE" }
-        Run 'building the launcher' (Join-Path $Repo 'launcher\src-tauri') "set CARGO_TARGET_DIR=$(Join-Path $Repo 'target\launcher')&& cargo build --release --locked"
+        Run 'building the launcher' (Join-Path $Repo 'launcher\src-tauri') 'cargo build --release --locked' @{ CARGO_TARGET_DIR = (Join-Path $Repo 'target\launcher') }
         $launcherNew = Join-Path $Repo 'target\launcher\release\darner-launcher.exe'
         Say 'Settings list and launcher rebuilt.'
     } catch {
