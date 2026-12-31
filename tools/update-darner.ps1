@@ -197,11 +197,31 @@ try {
 
     Step 8 "The launcher's list of Darner's settings"
     try {
+        # A launcher source of its own (not one that is part of a fork) is brought to its newest release first.
+        $own = Join-Path $Repo 'launcher'
+        if (Test-Path (Join-Path $own '.git')) {
+            cmd /c "git -C `"$own`" checkout --quiet -- src/catalog.json src-tauri/truekeys.ini 2>&1" | ForEach-Object { LogLine "$_" }
+            cmd /c "git -C `"$own`" fetch --quiet --tags origin 2>&1" | ForEach-Object { LogLine "$_" }
+            $newest = @(git -C $own tag --list 'v[0-9]*' --sort=-v:refname)[0]
+            if ($newest) {
+                git -C $own merge-base --is-ancestor $newest HEAD
+                if ($LASTEXITCODE -ne 0) {
+                    cmd /c "git -C `"$own`" checkout --quiet $newest 2>&1" | ForEach-Object { LogLine "$_" }
+                    Say "The launcher's source: $(git -C $own describe --tags --always)"
+                }
+            }
+        }
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Repo 'launcher\catalog-gen\regen.ps1') 2>&1 | ForEach-Object { LogLine "$_" }
         if ($LASTEXITCODE -ne 0) { throw "exit code $LASTEXITCODE" }
         Run 'building the launcher' (Join-Path $Repo 'launcher\src-tauri') 'cargo build --release --locked' @{ CARGO_TARGET_DIR = (Join-Path $Repo 'target\launcher') }
         $launcherNew = Join-Path $Repo 'target\launcher\release\darner-launcher.exe'
         Say 'Settings list and launcher rebuilt.'
+        # The one in the kit may have updated itself since: an older one never takes its place.
+        $has = Join-Path $Kit 'darner-launcher.exe'
+        if ((Test-Path $has) -and [version](Get-Item $has).VersionInfo.FileVersion -gt [version](Get-Item $launcherNew).VersionInfo.FileVersion) {
+            Say "The launcher in place ($((Get-Item $has).VersionInfo.FileVersion)) is newer than the one built here, so it stays."
+            $launcherNew = $null
+        }
     } catch {
         $launcherNew = $null
         Say "WARNING: the settings list could not be made again ($_). The launcher keeps the list it has; new settings of $Tag may be missing from it until this is fixed."

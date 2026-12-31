@@ -795,6 +795,35 @@ async function showVersion() {
   ownVersion = 'v' + (await window.__TAURI__.app.getVersion()).replace(/(\.0)+$/, '');
   $('own-version').textContent = ownVersion;
 }
+// A newer launcher than this one: looked for at the start (unless that is switched off) and when it is asked for. It shows in the top bar.
+let newer = null;      // { version, notes }
+let renewing = false;
+async function checkLauncher(asked) {
+  if (renewing) return;
+  try {
+    const r = await invoke('check_launcher');
+    newer = r.newer ? r : null;
+    if (asked) toast(newer ? `Launcher v${newer.version} is out.` : `This is the newest launcher, ${ownVersion}.`);
+  } catch (e) { if (asked) toast(String(e), true); }
+  showNewer();
+}
+function showNewer() {
+  const b = $('launcher-update');
+  b.classList.toggle('hidden', !newer);
+  b.disabled = renewing;
+  b.textContent = renewing ? 'Updating…' : newer ? `Update v${newer.version.replace(/\.0$/, '')}` : '';
+  b.title = newer ? `Darner Launcher ${newer.version} is out` : '';
+}
+async function renew() {
+  if (!newer || renewing) return;
+  const pick = await modal(`Darner Launcher ${newer.version}`, newer.notes ? markdown(newer.notes) : 'A new version of the launcher is out.', [['Later', false], ['Open in Browser', 'web'], ['Update and Restart', true, true]]);
+  if (pick === 'web') return void invoke('open_launcher_page').catch((e) => toast(String(e), true));
+  if (!pick) return;
+  await chain; await kept; // the last changes are in their files first
+  renewing = true; showNewer();
+  toast('Getting the new launcher. It restarts by itself.');
+  try { await invoke('update_launcher'); } catch (e) { renewing = false; showNewer(); toast(String(e), true); }
+}
 function appearance() {
   const now = document.body.dataset.look;
   const onOff = (key, label) => {
@@ -811,7 +840,9 @@ function appearance() {
     el('div', { class: 'row', ...help('Minimize While Playing', 'The launcher minimizes when the game starts and comes back when you quit, or when the game stops by itself.') }, el('div', { class: 'name' }, 'Minimize While Playing'), onOff('minimize', 'Minimize While Playing')),
     el('div', { class: 'group' }, 'About'),
     el('div', { class: 'row', ...help('Made by ChampsDJ', `Darner Launcher ${ownVersion}. Its source code, new versions and what changed are on GitHub.`) }, el('div', { class: 'name' }, 'Made by ChampsDJ'),
-      el('button', { class: 'btn', id: 'launcher-page', onclick: () => invoke('open_launcher_page').catch((e) => toast(String(e), true)) }, 'Darner Launcher on GitHub'))];
+      el('button', { class: 'btn', id: 'launcher-page', onclick: () => invoke('open_launcher_page').catch((e) => toast(String(e), true)) }, 'Darner Launcher on GitHub')),
+    el('div', { class: 'row', ...help('Look for Launcher Updates', 'At the start, the launcher asks GitHub for its own newest version and shows a button at the top if there is one. Nothing is downloaded until you say so.') }, el('div', { class: 'name' }, 'Look for Launcher Updates'),
+      el('button', { class: 'btn', id: 'launcher-check', style: 'margin-right:12px', onclick: () => checkLauncher(true) }, 'Check Now'), onOff('launcher_updates', 'Look for Launcher Updates'))];
 }
 
 // ---- pages -------------------------------------------------------------------------------------------------------------------------------------
@@ -923,7 +954,7 @@ function listed() {
   if (q) for (const g of groups) g.items.sort((a, b) => b.label.toLowerCase().includes(q) - a.label.toLowerCase().includes(q));
   const n = groups.reduce((t, g) => t + g.items.length, 0);
   return { title: onlyChanged ? 'Changed' : `${n} match${n === 1 ? '' : 'es'}`, warn: S.running ? [blockedReason()] : [], foot: [], groups,
-    look: !!q && q.length > 2 && 'theme appearance moving background launcher look minimize while playing'.includes(q) };
+    look: !!q && q.length > 2 && 'theme appearance moving background launcher look minimize while playing look for launcher updates'.includes(q) };
 }
 
 function presetHint(p) {
@@ -1574,6 +1605,7 @@ async function start() {
   $('play').onclick = play;
   $('more').onclick = moreMenu;
   $('player').onclick = playerMenu;
+  $('launcher-update').onclick = renew;
   document.addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.altKey && e.key !== 'Shift') document.body.classList.add('kb'); keys(e); });
   document.addEventListener('pointerdown', (e) => { document.body.classList.remove('kb'); if (pop && !pop.box.contains(e.target) && !pop.anchor.contains(e.target)) closePop(); });
   document.addEventListener('scroll', (e) => { if (pop && e.target !== pop.box) closePop(); }, true);
@@ -1600,6 +1632,7 @@ async function start() {
   motion();
   document.fonts.ready.then(() => { slide($('nav'), $('nav').querySelector('.on')); drawSlabs(); });
   readVersions();
+  if (!S.config || S.config.launcher_updates !== false) checkLauncher(false);
   if (S.updateRunning) { showLog = true; pollLog(); }
   // The game's state, now and then.
   setInterval(async () => {

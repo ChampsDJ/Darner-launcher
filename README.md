@@ -27,7 +27,7 @@ Settings, saves, shader cache, and logs all stay in the folder you made. The gam
 
 ### Updating
 
-- **The launcher:** Close it, then extract the new ZIP over the old files. Your settings and saves stay put.
+- **The launcher:** When a new version is out, an **Update** button shows up at the top right. Click it to read what's new, then click **Update and Restart**. The download is checked against its SHA-256, your settings and saves stay put, and the old launcher is kept as `darner-launcher.exe.old`. To stop it from looking for updates at startup, turn off **Settings > Launcher > Look for Launcher Updates**. You can also extract a new ZIP over the old files yourself.
 - **Darner:** **System > Check for Updates** tells you when a new version is out. Replace `darner.exe` with the new one, or [build it from source](#building-darner-from-source).
 
 ## Settings
@@ -98,12 +98,7 @@ When everything is ready, click **Build and Install**. It takes about 10 to 20 m
 
 If the build fails, your `darner.exe` stays as it was, and the log shows what went wrong.
 
-To get the newest launcher code before an update:
-
-```powershell
-git -C D:\Games\Darner\launcher checkout -- src/catalog.json src-tauri/truekeys.ini
-git -C D:\Games\Darner\launcher pull
-```
+The build also moves the launcher's own source to its newest release first, and never replaces your launcher with an older one.
 
 The launcher puts the source in a folder named `Darner` next to your Darner folder. If your source is somewhere else, set `"repo"` to its folder in `launcher-config.json`.
 

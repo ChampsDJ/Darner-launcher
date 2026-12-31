@@ -34,6 +34,7 @@ The first public version. Based on the VODKA launcher, and made for Darner.
 - A health check for your game folder, graphics card, memory, page file, and optional files.
 - **Get DLSS**, **Get XeSS**, and **Get DLSS 5** fetch the optional files. The DLSS 5 file comes from [DLSS Unlocked](https://github.com/ShyVortex/dlss-unlocked), and is only kept if its SHA-256 is the one Darner checks for.
 - **Check for Updates** finds Darner's newest release, and **Release Notes** shows what's new in it.
+- The launcher updates itself. A button at the top right shows when a new version is out, and **Update and Restart** downloads it, checks its SHA-256, and puts it in place. The check at startup can be switched off.
 - The launcher can build Darner from source. It checks for Git, Rust, the C++ build tools, free space, and Darner's source, and has a button to get whatever is missing.
 - **Roll Back** brings back an earlier `darner.exe`.
 - The launcher and Darner keep their files in the launcher's own folder, not in AppData.

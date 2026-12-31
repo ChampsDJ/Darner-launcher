@@ -10,6 +10,10 @@ publish = false
 name = "darner-launcher"
 path = "src/main.rs"
 
+[features]
+# Only for the start-to-finish test: lets the launcher ask a server of the test's own for a new version.
+test-updates = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

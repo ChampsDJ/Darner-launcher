@@ -1,12 +1,14 @@
-# Builds the launcher's ZIP, then takes that same ZIP to a second Windows machine without Git, Rust or the C++ tools, and goes all the way:
-# first start, settings, saves, mods, PLAY (with a stand-in for the game), getting the tools and the source, and building Darner.
+# Builds the launcher's ZIP, then takes that same ZIP to other Windows machines and goes all the way, in three parts at the same time:
+#   use     first start, settings, saves, mods, PLAY (with a stand-in for the game), quick restarts
+#   update  the launcher updating itself
+#   build   on a machine without Git, Rust or the C++ tools: getting them and the source, and building Darner
 name: Proof
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build:
+  zip:
     name: Build the ZIP
     runs-on: windows-2025
     timeout-minutes: 40
@@ -25,15 +27,25 @@ jobs:
         run: |
           .\tools\pack.ps1 -Exe "$env:RUNNER_TEMP\target\release\darner-launcher.exe" -Out dist
           rustc -O tests\proof\stub.rs -o dist\stub.exe
+      - name: Build the launcher that can be pointed at a test server
+        shell: cmd
+        working-directory: src-tauri
+        run: |
+          cargo build --release --locked --features test-updates --target-dir "%RUNNER_TEMP%\target" || exit /b 1
+          copy "%RUNNER_TEMP%\target\release\darner-launcher.exe" ..\dist\test-launcher.exe
       - uses: actions/upload-artifact@v7
         with:
           name: launcher
           path: dist
   proof:
-    name: Prove it on a clean machine
-    needs: build
+    name: Prove it (${{ matrix.part }})
+    needs: zip
     runs-on: windows-2025
     timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [use, update, build]
     defaults:
       run:
         shell: powershell
@@ -46,23 +58,27 @@ jobs:
           name: launcher
           path: ${{ runner.temp }}\launcher
       - name: Take Git, Rust and the C++ tools away
+        if: matrix.part == 'build'
         run: .\tests\proof\strip.ps1
       - name: Extract the ZIP
         run: |
           $drive = (Get-PSDrive C, D -ErrorAction SilentlyContinue | Sort-Object Free -Descending)[0].Name
           $kit = "${drive}:\Games & More (1)\Darner-play"
-          Expand-Archive (Get-Item "$env:RUNNER_TEMP\launcher\*.zip").FullName $kit
-          Get-FileHash "$env:RUNNER_TEMP\launcher\*.zip", "$kit\darner-launcher.exe" | Format-List Path, Hash
-          "KIT=$kit" | Add-Content $env:GITHUB_ENV
-      - name: The launcher itself
-        run: node tests\proof\proof.mjs $env:KIT "$env:RUNNER_TEMP\launcher\stub.exe" pictures use
-      - name: From nothing to a built Darner
-        run: node tests\proof\proof.mjs $env:KIT "$env:RUNNER_TEMP\launcher\stub.exe" pictures build
-      - name: Keep the pictures and the log
+          $zip = (Get-Item "$env:RUNNER_TEMP\launcher\*.zip").FullName
+          if ('${{ matrix.part }}' -ne 'update') { Expand-Archive $zip $kit }
+          Get-FileHash $zip | Format-List Path, Hash
+          "KIT=$kit", "ZIP=$zip" | Add-Content $env:GITHUB_ENV
+      - name: The launcher updates itself
+        if: matrix.part == 'update'
+        run: node tests\proof\update.mjs $env:KIT "$env:RUNNER_TEMP\launcher\test-launcher.exe" $env:ZIP pictures
+      - name: The launcher, from its first start to a built Darner
+        if: matrix.part != 'update'
+        run: node tests\proof\proof.mjs $env:KIT "$env:RUNNER_TEMP\launcher\stub.exe" pictures ${{ matrix.part }}
+      - name: Keep the build's log
         if: always()
         run: Copy-Item "$env:KIT\logs\update-darner.log" pictures -ErrorAction SilentlyContinue; exit 0
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: proof
+          name: proof-${{ matrix.part }}
           path: pictures

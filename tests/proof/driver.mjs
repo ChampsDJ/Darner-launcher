@@ -27,12 +27,21 @@ export async function launcher(kit, port, extra = '') {
   });
   const p = await attach(port);
   if (p) p.child = child;
-  else child.kill();
+  else {
+    console.log(`no page after a minute; the launcher ${child.exitCode === null ? 'still runs' : `ended with ${child.exitCode}`}`);
+    for (const line of [
+      `Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'darner|msedgewebview2|WerFault' } | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.Name) $($_.CommandLine)" }`,
+      `Get-ItemProperty 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue | ForEach-Object { "WebView2 $($_.pv) $($_.location)" }`,
+      `Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction SilentlyContinue | Select-Object -First 5 | ForEach-Object { $_.Message }`,
+      `(Get-NetTCPConnection -State Listen -LocalPort ${port} -ErrorAction SilentlyContinue | Out-String)`,
+    ]) try { console.log(powershell(line).slice(0, 3000)); } catch (e) { console.log(String(e).slice(0, 200)); }
+    child.kill();
+  }
   return p;
 }
 
 // The page, once it has read the kit's state. Null if it never does.
-async function attach(port, ms = 60000) {
+export async function attach(port, ms = 60000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) {
     try {
       const t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page' && x.url.includes('tauri'));

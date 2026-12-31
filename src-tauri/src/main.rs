@@ -4,6 +4,7 @@
 
 mod files;
 mod saves;
+mod selfupdate;
 mod system;
 mod tools;
 
@@ -1084,6 +1085,8 @@ fn main() {
             tools::build_tools,
             tools::get_tool,
             tools::get_source,
+            selfupdate::check_launcher,
+            selfupdate::update_launcher,
             start_update,
             update_log,
             rollback,
