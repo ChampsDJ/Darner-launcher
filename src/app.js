@@ -726,7 +726,8 @@ function readHeap() {
   invoke('nv_profile').then(show, (e) => show(String(e)));
 }
 async function setHeap(mb) {
-  try { await invoke('set_heap', { mb }); toast('Windows asks for the administrator\'s yes in its own window. Come back here afterwards.'); } catch (e) { toast(String(e), true); }
+  toast('Windows asks for the administrator\'s yes in its own window. Come back here afterwards.');
+  try { await invoke('set_heap', { mb }); } catch (e) { toast(String(e), true); }
 }
 function fetchRow() {
   return el('div', { class: 'row' }, el('div', { class: 'name' }, 'Frame Generation Files', el('small', {},

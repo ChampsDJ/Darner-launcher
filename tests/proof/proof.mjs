@@ -110,6 +110,29 @@ if (only !== 'build') {
   rmSync(join(kit, 'darner.exe'));
   ok('no script errors', !p.errors.length, p.errors);
 
+  part('Random clicks');
+  // (Not the buttons that open something outside the page: Windows' own questions, the browser, folders and consoles.)
+  for (const seed of [7, 138, 5000, 5262, 90000, 90131]) {
+    const run = p.ev(`(async () => {
+      const no = /^(PLAY|Copy It|Restore|Import|Build|Roll Back|Clear|Set |MiB|Get |Open|Zip|Check|Choose|Show All|Last Update|Back Up|Darner Launcher|DLSS Unlocked|Launcher Update|Update Launcher)/i;
+      let r = ${seed}, n = 0;
+      const next = () => (r = (r * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 500; i++) {
+        const all = [...document.querySelectorAll('button')].filter((b) => !b.disabled && b.offsetWidth && !b.closest('.caption') && b.id !== 'play' && !no.test(b.innerText.replace(/^[^A-Za-z]+/, '')));
+        const b = all[Math.floor(next() * all.length)];
+        if (b) { b.click(); n++; }
+        if (i % 25 === 0) await new Promise((r) => setTimeout(r, 30));
+      }
+      await chain; await kept; await refresh();
+      return n;
+    })()`).catch((e) => String(e));
+    const n = await Promise.race([run, sleep(45000).then(() => 'it stopped answering')]);
+    ok(`500 clicks (${seed}): the launcher still answers`, n === 500, n);
+    if (n !== 500) break;
+    await p.ev(`closeModal(); closePop()`);
+  }
+  ok('no script errors', !p.errors.length, p.errors);
+
   part('Closing and starting again');
   let stuck = 0;
   for (let i = 0; i < 15; i++) {

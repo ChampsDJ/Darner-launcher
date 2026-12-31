@@ -610,11 +610,14 @@ fn heap_line(exe: &Path, env: &[(String, String)], mb: u32) -> String {
 }
 
 /// The NVIDIA shader heap set by `darner nv-profile --mb N`, which Windows asks an administrator's yes for.
-#[tauri::command]
+/// (Async: the call only comes back once Windows' question is answered, and the window must not stand still for that long.)
+#[tauri::command(async)]
 fn set_heap(mb: u32) -> Result<(), String> {
     if ![1024, 2048].contains(&mb) {
         return Err("1024 or 2048".into());
     }
+    static ASKING: Mutex<()> = Mutex::new(());
+    let Ok(_one) = ASKING.try_lock() else { return Err("Windows is asking for the administrator's yes already. Look for its window.".into()) };
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     use windows::core::HSTRING;
