@@ -23,12 +23,31 @@ You need 64-bit Windows and Microsoft's WebView2, which comes with Windows 11.
 
 The launcher isn't signed, so Windows may warn you the first time you open it. Each release lists the SHA-256 of its files if you want to check your download.
 
-Settings, saves, shader cache, and logs all stay in the folder you made. The game's folder is only read. To uninstall, delete your folder, but copy `data` and `saves-backups` somewhere safe first if you want to keep your saves.
+Settings, saves, shader cache, and logs all stay in the folder you made. The launcher only reads the game's folder. To uninstall, delete your folder, but copy `data` and `saves-backups` somewhere safe first if you want to keep your saves.
 
 ### Updating
 
-- **The launcher:** When a new version is out, an **Update** button shows up at the top right. Click it to read what's new, then click **Update and Restart**. The download is checked against its SHA-256, your settings and saves stay put, and the old launcher is kept as `darner-launcher.exe.old`. To stop it from looking for updates at startup, turn off **Settings > Launcher > Look for Launcher Updates**. You can also extract a new ZIP over the old files yourself.
+- **The launcher:** When a new version is out, a **Launcher Update** button shows up at the top right. Click it to read what's new, then click **Update Launcher and Restart**. This updates only the launcher, not Darner or the game.
+  - Your settings and saves stay put, and the old launcher is kept as `darner-launcher.exe.old`.
+  - The download is only used if its SHA-256 matches the one GitHub lists.
+  - You can also close the launcher and extract the new ZIP over the old files yourself.
 - **Darner:** **System > Check for Updates** tells you when a new version is out. Replace `darner.exe` with the new one, or [build it from source](#building-darner-from-source).
+
+### What It Connects To
+
+The launcher itself has no accounts, ads, or tracking. It goes online for these things only:
+
+- **At startup:** It asks GitHub for the launcher's newest version. To stop that, turn off **Settings > Launcher > Look for Launcher Updates**.
+- **When you click a button:** Checking for updates, getting DLSS, XeSS, or DLSS 5, getting build tools, and building Darner all use the internet.
+
+Darner and Microsoft's WebView2, which draws the window, are separate programs with their own rules.
+
+### If Something Goes Wrong
+
+- **The launcher's window doesn't open:** Install Microsoft's [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), then start it again.
+- **The game doesn't start, or crashes:** Open **System** and look at **Health**. For a bug report to Darner, click **Zip Logs for a Report**. The ZIP is saved beside your Darner folder. Look through it before you post it.
+- **A launcher update went badly:** Close the launcher, delete `darner-launcher.exe`, and rename `darner-launcher.exe.old` to `darner-launcher.exe`.
+- **Something in the launcher is broken:** [Open an issue here](https://github.com/ChampsDJ/Darner-launcher/issues). Please don't report launcher problems to Darner's or VODKA's developers.
 
 ## Settings
 
@@ -37,7 +56,7 @@ Nearly everything in Darner's in-game F1 menu is here, sorted into 14 pages, alo
 ![The Settings page: pages on the left, graphics settings in the middle, and a description on the right](images/settings.png)
 
 - Point at a setting to see what it does.
-- A pink dot marks anything you've changed. **Show Changed** lists it all in one place.
+- A colored dot marks anything you've changed. **Show Changed** lists it all in one place.
 - Search with **Find a Setting**, or press Ctrl+F.
 - **Undo** takes back a preset or a page reset.
 - An orange **Experimental** tag means Darner itself calls that setting a test.
@@ -89,7 +108,7 @@ Open **System** and click **Check for Updates**. The **Build Tools** list shows 
 
 You also need about 12 GB of free space for the first build. Nothing installs until you click a button and say yes. The tools install through winget, Windows' package manager. If you don't have winget, the button opens the download page instead.
 
-When everything is ready, click **Build and Install**. It takes about 10 to 20 minutes, and you can watch the build as it runs. The script:
+When everything is ready, click **Build and Install**. It takes about 15 minutes on a fast PC and longer on a slower one, and you can watch the build as it runs. The script:
 
 1. Gets the release's source code.
 2. Downloads the official `darner.exe` and checks it against the SHA-256 in the release notes. The build needs the prepared shader list from that file.
@@ -98,9 +117,9 @@ When everything is ready, click **Build and Install**. It takes about 10 to 20 m
 
 If the build fails, your `darner.exe` stays as it was, and the log shows what went wrong.
 
-The build also moves the launcher's own source to its newest release first, and never replaces your launcher with an older one.
+The build also brings the launcher's own source up to its newest release, and it never replaces your launcher with an older one.
 
-The launcher puts the source in a folder named `Darner` next to your Darner folder. If your source is somewhere else, set `"repo"` to its folder in `launcher-config.json`.
+The launcher puts the source in a folder named `Darner` next to your Darner folder, or `Darner-source` if that name is taken. If your source is somewhere else, set `"repo"` to its folder in `launcher-config.json`.
 
 ## Building the Launcher
 
@@ -110,20 +129,22 @@ You need Rust with Visual Studio's C++ build tools. The interface is plain HTML,
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1
 ```
 
-The result is `src-tauri\target\release\darner-launcher.exe`, without any paths from your PC in it. To run the tests, use `cargo test --release` in `src-tauri`.
+The result is `src-tauri\target\release\darner-launcher.exe`, without any paths from your PC in it. To run the unit tests, use `cargo test --release` in `src-tauri`.
+
+Before a release, the [Proof workflow](.github/workflows/proof.yml) tests the ZIP on fresh Windows machines at GitHub. It goes through settings, saves, and mods, has the launcher update itself, and builds Darner from source on a machine without the build tools. There's no game or RTX card there, so PLAY runs a small stand-in program.
 
 | Folder | What's in It |
 | --- | --- |
 | `src` | The interface, plus `catalog.json`, the list of settings |
 | `src-tauri` | The program behind it, made with Tauri 2 |
 | `kit` | The scripts that start Darner |
-| `tools` | The build and update scripts |
+| `tools` | The scripts that build, pack, and update |
 | `catalog-gen` | Makes `catalog.json` from Darner's source code |
-| `tests` | The start-to-finish test that runs on a clean Windows PC at GitHub before a release |
+| `tests` | The start-to-finish test |
 
 ## Credits
 
-- **VODKA Launcher**, by skuza and the VODKA contributors: Darner Launcher is based on it.
+- **VODKA Launcher**, by skuza and the VODKA contributors: This launcher is based on it.
 - **[Darner](https://git.gtahub.st/TrustNo1/Darner)**, by TrustNo1 and its contributors: This is what the launcher runs. The setting names, their descriptions, and the dragonfly icon come from Darner too.
 
 Thank you to everyone who worked on both. Neither project is responsible for this launcher.

@@ -22,6 +22,8 @@ export function finish() {
 }
 
 export async function launcher(kit, port, extra = '') {
+  // GitHub's machines run everything as administrator, where WebView2 takes its options from the machine's policy and not from the environment.
+  if (process.env.GITHUB_ACTIONS === 'true') execFileSync('reg', ['add', 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments', '/v', 'darner-launcher.exe', '/d', `--remote-debugging-port=${port}`, '/f']);
   const child = spawn(`${kit}\\darner-launcher.exe`, [], {
     cwd: kit, stdio: 'ignore', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} ${extra}`.trim() },
   });

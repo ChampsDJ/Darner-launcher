@@ -811,17 +811,17 @@ function showNewer() {
   const b = $('launcher-update');
   b.classList.toggle('hidden', !newer);
   b.disabled = renewing;
-  b.textContent = renewing ? 'Updating…' : newer ? `Update v${newer.version.replace(/\.0$/, '')}` : '';
-  b.title = newer ? `Darner Launcher ${newer.version} is out` : '';
+  b.textContent = renewing ? 'Updating Launcher…' : newer ? `Launcher Update v${newer.version.replace(/\.0$/, '')}` : '';
+  b.title = newer ? `Darner Launcher ${newer.version} is out. This updates the launcher only, not Darner or the game.` : '';
 }
 async function renew() {
   if (!newer || renewing) return;
-  const pick = await modal(`Darner Launcher ${newer.version}`, newer.notes ? markdown(newer.notes) : 'A new version of the launcher is out.', [['Later', false], ['Open in Browser', 'web'], ['Update and Restart', true, true]]);
+  const pick = await modal(`Launcher Update: v${newer.version}`, el('div', {}, el('p', { id: 'only-launcher' }, 'This updates the launcher only. Darner and the game stay as they are.'), newer.notes ? markdown(newer.notes) : ''), [['Later', false], ['Open in Browser', 'web'], ['Update Launcher and Restart', true, true]]);
   if (pick === 'web') return void invoke('open_launcher_page').catch((e) => toast(String(e), true));
   if (!pick) return;
   await chain; await kept; // the last changes are in their files first
   renewing = true; showNewer();
-  toast('Getting the new launcher. It restarts by itself.');
+  toast('Getting the new launcher. It restarts by itself. Darner and the game are not changed.');
   try { await invoke('update_launcher'); } catch (e) { renewing = false; showNewer(); toast(String(e), true); }
 }
 function appearance() {
