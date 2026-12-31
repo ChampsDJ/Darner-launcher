@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Darner</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-look="sunset">
+<div class="window home" id="window">
+  <svg class="scene" id="scene" aria-hidden="true"></svg>
+  <div class="shade"></div>
+  <div class="titlebar" data-tauri-drag-region></div>
+  <div class="caption">
+    <button id="win-min" title="Minimize" aria-label="Minimize" tabindex="-1">&#8212;</button>
+    <button id="win-max" title="Maximize" aria-label="Maximize" tabindex="-1">&#9633;</button>
+    <button id="win-close" class="close" title="Close" aria-label="Close" tabindex="-1">&#10005;</button>
+  </div>
+  <header data-tauri-drag-region>
+    <div class="brand"><img src="darner-icon.png" alt=""><b>DARNER</b></div>
+    <nav id="nav"><span class="slab"></span></nav>
+  </header>
+  <main id="main"></main>
+  <footer>
+    <div class="ver" id="ver"></div>
+    <div class="status"><b id="status-line"><i></i><span></span></b><span id="summary"></span></div>
+    <div class="keys" aria-hidden="true"><span><kbd>Q</kbd><kbd>E</kbd> Page</span><span><kbd>&#8593;</kbd><kbd>&#8595;</kbd> Select</span><span><kbd>&#8592;</kbd><kbd>&#8594;</kbd> Change</span><span><kbd>R</kbd> Default</span></div>
+    <button class="who hidden" id="player" title="The player PLAY starts as"></button>
+    <div class="play">
+      <button class="go" id="play"><span>&#9654;</span> PLAY</button>
+      <button class="more" id="more" title="More" aria-label="More">&#8963;</button>
+    </div>
+  </footer>
+  <div class="toast hidden" id="toast" role="status"></div>
+  <div class="modal hidden" id="modal"><div class="modal-box" id="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title"><h3 id="modal-title"></h3><div class="modal-text" id="modal-text"></div><div class="modal-buttons" id="modal-buttons"></div></div></div>
+</div>
+<script src="scene.js"></script>
+<script src="pages.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
