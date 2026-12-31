@@ -1,4 +1,4 @@
-<h1 align="center"><img src="images/title.svg" alt="Darner Launcher" width="880"></h1>
+<h1 align="center"><img src="images/banner.svg" alt="Darner Launcher v1.0" width="880"></h1>
 
 <p align="center"><b>Settings, Saves, Mods, and PLAY, All in One Place</b></p>
 
