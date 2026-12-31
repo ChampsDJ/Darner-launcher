@@ -136,4 +136,4 @@ Thank you to everyone who worked on both. Neither project is responsible for thi
 
 [GPL-3.0-or-later](LICENSE), the same as Darner and VODKA. The headline font is Archivo, under the [SIL Open Font License](src/archivo-OFL.txt).
 
-See the [changelog](CHANGELOG.md) for what's new in each version.
+See the [changelog](CHANGELOG.md) for what each version does.
