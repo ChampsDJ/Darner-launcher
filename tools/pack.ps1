@@ -6,7 +6,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..").Path
 if ((Get-Content -Raw "$root\src-tauri\tauri.conf.json") -notmatch '"version":\s*"([\d.]+)"') { throw 'tauri.conf.json names no version.' }
 New-Item -ItemType Directory -Force $Out | Out-Null
-$zipFile = Join-Path (Resolve-Path $Out).Path "darner-launcher-$($Matches[1]).zip"
+# (1.0.0 is written 1.0; the third number is for fixes. The release's tag is the same: v1.0.)
+$version = $Matches[1] -replace '^(\d+\.\d+)\.0$', '$1'
+$zipFile = Join-Path (Resolve-Path $Out).Path "darner-launcher-$version.zip"
 if (Test-Path $zipFile) { Remove-Item $zipFile }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::Open($zipFile, 'Create')

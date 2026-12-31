@@ -201,6 +201,14 @@ mod tests {
     }
 
     #[test]
+    fn a_release_without_a_third_number_is_read() {
+        let name = "darner-launcher-1.1.zip";
+        let r = read_release(&answer("v1.1", name, &format!("{FILES}v1.1/{name}"), json!(format!("sha256:{}", "ab".repeat(32)))), FILES).unwrap();
+        assert_eq!((r.version.as_str(), numbers(&r.version)), ("1.1", Some([1, 1, 0])));
+        assert!(numbers("1.0.1") > numbers("1.0") && numbers("1.0") == numbers("1.0.0"));
+    }
+
+    #[test]
     fn a_new_launcher_goes_in_and_the_old_one_is_kept() {
         let d = std::env::temp_dir().join(format!("darner launcher & update {}", std::process::id()));
         let (work, kit) = (d.join("work"), d.join("kit"));

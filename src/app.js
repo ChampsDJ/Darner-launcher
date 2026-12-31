@@ -789,10 +789,12 @@ function motion() {
   const on = nav === 'home' && !document.hidden && !(S && S.running) && !(S && S.config && S.config.motion === false);
   document.body.classList.toggle('still', !on);
 }
-// The launcher's own version, as short as it goes: 1.0.0 is v1, 1.2.0 is v1.2.
+// A version of the launcher as it is written: 1.0, and 1.0.1 only for a fix.
+const short = (version) => version.replace(/^(\d+\.\d+)\.0$/, '$1');
+// The launcher's own version.
 let ownVersion = '';
 async function showVersion() {
-  ownVersion = 'v' + (await window.__TAURI__.app.getVersion()).replace(/(\.0)+$/, '');
+  ownVersion = 'v' + short(await window.__TAURI__.app.getVersion());
   $('own-version').textContent = ownVersion;
 }
 // A newer launcher than this one: looked for at the start (unless that is switched off) and when it is asked for. It shows in the top bar.
@@ -803,7 +805,7 @@ async function checkLauncher(asked) {
   try {
     const r = await invoke('check_launcher');
     newer = r.newer ? r : null;
-    if (asked) toast(newer ? `Launcher v${newer.version} is out.` : `This is the newest launcher, ${ownVersion}.`);
+    if (asked) toast(newer ? `Launcher v${short(newer.version)} is out.` : `This is the newest launcher, ${ownVersion}.`);
   } catch (e) { if (asked) toast(String(e), true); }
   showNewer();
 }
@@ -811,12 +813,12 @@ function showNewer() {
   const b = $('launcher-update');
   b.classList.toggle('hidden', !newer);
   b.disabled = renewing;
-  b.textContent = renewing ? 'Updating Launcher…' : newer ? `Launcher Update v${newer.version.replace(/\.0$/, '')}` : '';
-  b.title = newer ? `Darner Launcher ${newer.version} is out. This updates the launcher only, not Darner or the game.` : '';
+  b.textContent = renewing ? 'Updating Launcher…' : newer ? `Launcher Update v${short(newer.version)}` : '';
+  b.title = newer ? `Darner Launcher ${short(newer.version)} is out. This updates the launcher only, not Darner or the game.` : '';
 }
 async function renew() {
   if (!newer || renewing) return;
-  const pick = await modal(`Launcher Update: v${newer.version}`, el('div', {}, el('p', { id: 'only-launcher' }, 'This updates the launcher only. Darner and the game stay as they are.'), newer.notes ? markdown(newer.notes) : ''), [['Later', false], ['Open in Browser', 'web'], ['Update Launcher and Restart', true, true]]);
+  const pick = await modal(`Launcher Update: v${short(newer.version)}`, el('div', {}, el('p', { id: 'only-launcher' }, 'This updates the launcher only. Darner and the game stay as they are.'), newer.notes ? markdown(newer.notes) : ''), [['Later', false], ['Open in Browser', 'web'], ['Update Launcher and Restart', true, true]]);
   if (pick === 'web') return void invoke('open_launcher_page').catch((e) => toast(String(e), true));
   if (!pick) return;
   await chain; await kept; // the last changes are in their files first

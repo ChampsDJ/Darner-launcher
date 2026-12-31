@@ -9,12 +9,12 @@ import { attach, finish, launcher, ok, sleep, until } from './driver.mjs';
 
 const [kit, old, zip, pictures] = process.argv.slice(2);
 const sha = (b) => createHash('sha256').update(b).digest('hex');
-const PORT = 9410, file = readFileSync(zip), name = 'darner-launcher-9.8.7.zip';
-let digest = '0'.repeat(64), tag = 'v9.8.7', asked = 0;
+const PORT = 9410, file = readFileSync(zip), name = 'darner-launcher-9.8.zip';
+let digest = '0'.repeat(64), tag = 'v9.8', asked = 0;
 const named = () => `darner-launcher-${tag.slice(1)}.zip`;
 const server = createServer((q, r) => {
   if (q.url === '/latest') { asked++; return r.end(JSON.stringify({ tag_name: tag, body: '## New\n- **Something** new', assets: [{ name: named(), digest: `sha256:${digest}`, browser_download_url: `${at}/files/${tag}/${named()}` }] })); }
-  if (q.url === `/files/v9.8.7/${name}`) return r.end(file);
+  if (q.url === `/files/v9.8/${name}`) return r.end(file);
   r.statusCode = 404; r.end();
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -30,7 +30,7 @@ const before = sha(readFileSync(exe));
 let p = await launcher(kit, PORT);
 if (!ok('the launcher opens', p)) finish();
 ok('a newer launcher shows in the top bar', await until(() => p.ev(`!$('launcher-update').classList.contains('hidden')`), 15000));
-ok('with its version', (await p.ev(`$('launcher-update').textContent`)) === 'Launcher Update v9.8.7');
+ok('with its version', (await p.ev(`$('launcher-update').textContent`)) === 'Launcher Update v9.8');
 await p.shot(join(pictures, 'launcher-update.png'));
 const update = async () => { await p.ev(`$('launcher-update').click()`); await sleep(400); };
 await update();

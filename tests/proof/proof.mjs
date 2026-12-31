@@ -24,7 +24,7 @@ const screen = (name) => {
 part('First start');
 let p = await launcher(kit, PORT);
 if (!ok('the window opens and answers', p)) { screen('no-window'); finish(); }
-ok('it shows its name and version', /Darner[\s\S]*Launcher[\s\S]*v\d/i.test(await p.ev(`document.querySelector('.brand').innerText`)));
+ok('it shows its name and version', /Darner[\s\S]*Launcher[\s\S]*v\d+\.\d+/i.test(await p.ev(`document.querySelector('.brand').innerText`)));
 await p.shot(join(pictures, 'home.png'));
 
 if (only !== 'build') {
